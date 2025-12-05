@@ -33,8 +33,37 @@ impl quote::ToTokens for Comp{
         // (true && ...).then(||mapping)
         //})
 
-        // let Mapping()5
-        todo!()
+        let Mapping(mapping) = &self.mapping;
+        let ForIfClause{
+            pattern,
+            expression,
+            conditions
+        } = &self.for_if_clause;
+
+        // expressio is a sequence in this case
+        let sequence = expression;
+        // let conditions: 
+        // tokens.extend(quote::quote!{
+        //     core::iter::IntoIterator::into_iter(
+        //         #sequence
+        //     ).filter_map(
+        //         move |#pattern|{
+        //             (true #(&& conditions)*).then(||#mapping)
+        //         }
+        //     )
+        // });
+        let condition_tokens
+        = conditions.iter().map(|c|{
+            let expr = &c.0;
+            quote::quote!{#expr}
+        });
+        tokens.extend(quote::quote!{
+            core::iter::IntoIterator::into_iter(
+                #sequence
+            ).filter_map(move |#pattern|{
+                (true #(&& (#conditions))*).then(||#mapping)
+            })
+        });
     }
 }
 
@@ -51,6 +80,16 @@ impl syn::parse::Parse for Mapping{
         = syn::Expr::parse(input).map(Self);
 
         return map_rslt;
+    }
+}
+
+impl quote::ToTokens for Mapping{
+    fn to_tokens(
+        &self,
+        tokens: &mut proc_macro2::TokenStream
+    )
+    {
+        self.0.to_tokens(tokens);
     }
 }
 
@@ -121,6 +160,16 @@ impl syn::parse::Parse for Pattern {
 }
 
 
+impl quote::ToTokens for Pattern{
+    fn to_tokens(
+        &self, tokens:&mut proc_macro2::TokenStream
+    )
+    {
+        self.0.to_tokens(tokens);
+    }
+}
+
+
 struct Condition(syn::Expr);
 
 impl syn::parse::Parse for Condition{
@@ -138,6 +187,25 @@ impl syn::parse::Parse for Condition{
     }
 }
 
+impl quote::ToTokens for Condition{
+    fn to_tokens(
+        &self, tokens: &mut proc_macro2::TokenStream
+    )
+    {
+        self.0.to_tokens(tokens);
+    }
+}
+
+
+#[proc_macro]
+pub fn comp(
+    input: proc_macro::TokenStream
+)
+-> proc_macro::TokenStream
+{
+    let c = syn::parse_macro_input!(input as Comp);
+    quote::quote!{ #c }.into()
+}
 
 #[cfg(test)]
 mod tests {
